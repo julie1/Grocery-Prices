@@ -1,0 +1,47 @@
+name: Weekly regular prices (Fred Meyer / Kroger API)
+
+on:
+  schedule:
+    # Thursdays at 14:00 UTC (6:00 AM Pacific in winter, 7:00 AM in summer).
+    - cron: "0 14 * * 4"
+  workflow_dispatch: {}   # lets you run it by hand from the Actions tab
+
+concurrency:
+  group: regular-prices
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Fetch regular prices (up to 3 attempts)
+        env:
+          KROGER_CLIENT_ID: ${{ secrets.KROGER_CLIENT_ID }}
+          KROGER_CLIENT_SECRET: ${{ secrets.KROGER_CLIENT_SECRET }}
+          KROGER_LOCATION_ID: ${{ secrets.KROGER_LOCATION_ID }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STORE_ID: ${{ secrets.STORE_ID }}
+        run: |
+          for attempt in 1 2 3; do
+            if python kroger_prices.py fetch; then
+              exit 0
+            fi
+            echo "Attempt $attempt failed; waiting before retry"
+            sleep $((attempt * 60))
+          done
+          echo "All attempts failed"
+          exit 1
